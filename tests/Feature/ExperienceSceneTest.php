@@ -126,6 +126,14 @@ class ExperienceSceneTest extends TestCase
         $this->assertStringContainsString('/assets/stage/scenes/menu.webp', app(SceneImages::class)->backdrop(SceneCode::Menu));
     }
 
+    public function test_local_stage_images_carry_their_file_version_so_a_replaced_picture_is_refetched(): void
+    {
+        $this->app['env'] = 'production';
+        $version = filemtime(public_path('assets/stage/character/host-avatar.webp'));
+
+        $this->assertStringEndsWith("/assets/stage/character/host-avatar.webp?v={$version}", app(SceneImages::class)->avatar());
+    }
+
     public function test_welcome_text_comes_from_the_settings_for_each_locale(): void
     {
         RestaurantSetting::query()->updateOrCreate(['id' => RestaurantSetting::SINGLETON_ID], [

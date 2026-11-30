@@ -68,8 +68,10 @@ final class SceneImages
         if ($this->source() === self::SOURCE_LOCAL) {
             $path = trim(config('restaurant.scenes.asset_path'), '/');
             $extension = ltrim((string) config('restaurant.scenes.local_extension', 'webp'), '.');
+            $file = public_path("{$path}/{$localName}.{$extension}");
 
-            return asset("{$path}/{$localName}.{$extension}");
+            // The file's modification time as the version, so a replaced picture is not served from a CDN cache.
+            return asset("{$path}/{$localName}.{$extension}").(is_file($file) ? '?v='.filemtime($file) : '');
         }
 
         $base = rtrim((string) config('restaurant.scenes.placeholder_base_url'), '/');
