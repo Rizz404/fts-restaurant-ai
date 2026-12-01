@@ -140,7 +140,9 @@
 
         .bubble-text {
             display: -webkit-box;
-            min-height: 0;
+            /* Reserve the three clamped lines up front: the typed line then fills the box instead of
+               growing the bottom-anchored bubble upward one line at a time (layout shift). */
+            min-height: 4.5em;
             max-height: none;
             overflow: hidden;
             -webkit-box-orient: vertical;
@@ -161,6 +163,7 @@
         }
 
         .stage[data-mode='room'] .bubble-text {
+            min-height: 3em;
             -webkit-line-clamp: 2;
         }
 

@@ -1,0 +1,46 @@
+/*
+ * Idle motion budget for the guest stage (PERF-02).
+ *
+ * The host now moves through ai-state.js (data-ai-state on .stage: a slow breath
+ * while idle, livelier while thinking or speaking), so the stage's own endless
+ * loops only run while they mean something:
+ *   - the background drift, the dock orb and the "online" dots rest while nothing
+ *     is happening, and come back while the host is thinking or speaking;
+ *   - the loader mark pulses only while the loader is showing;
+ *   - interaction feedback (typing caret, thinking dots, speaking ring on the
+ *     bubble avatar, the empty-chat orb) is untouched.
+ * The arrive animation of the host stays; its CSS breath is replaced by the module.
+ */
+@layer components {
+    /* The module owns the host's continuous motion once it has published a state. */
+    .stage[data-ai-state] .stage-character {
+        animation: stage-char-in 0.9s var(--st-ease) 0.15s backwards;
+    }
+
+    .stage[data-ai-state] .stage-loader.is-ready .stage-mark {
+        animation: none;
+    }
+
+    .stage[data-ai-state='idle'] .stage-image,
+    .stage[data-ai-state='idle'] .dock-ask .orb-core,
+    .stage[data-ai-state='idle'] .dock-ask .orb-core::before,
+    .stage[data-ai-state='idle'] .status-dot {
+        animation-play-state: paused;
+    }
+
+    /* The empty-chat orb keeps its loop only while the chat panel is actually open. */
+    .stage:not(.is-chat-open) #chat-dock .orb-core,
+    .stage:not(.is-chat-open) #chat-dock .orb-core::before,
+    .stage:not(.is-chat-open) #chat-dock .orb-ring {
+        animation-play-state: paused;
+    }
+
+    /* A paused tab keeps nothing running. */
+    .stage[data-ai-paused] .stage-image,
+    .stage[data-ai-paused] .orb-core,
+    .stage[data-ai-paused] .orb-core::before,
+    .stage[data-ai-paused] .orb-ring,
+    .stage[data-ai-paused] .status-dot {
+        animation-play-state: paused;
+    }
+}
