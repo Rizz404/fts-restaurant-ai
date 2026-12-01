@@ -1,3 +1,5 @@
+import { aiState } from '../shared/ai-state.js';
+
 /**
  * Guest stage state: the chat panel and the AI "busy" signal.
  * `chat:open` (window) opens the chat, e.g. when a prompt is asked.
@@ -23,6 +25,7 @@ export function userShell() {
             };
             this.onChatPending = (event) => {
                 this.aiBusy = Boolean(event.detail?.pending);
+                aiState.set('copilot', 'thinking', this.aiBusy);
             };
             this.onKeydown = (event) => this.handleKeydown(event);
 

@@ -63,6 +63,7 @@
         x-bind:class="{ 'is-chat-open': chatOpen, 'is-busy': aiBusy }"
         class="stage focus:outline-none"
         data-stage
+        data-ai-watch-speaking=".stage-scene.is-speaking"
         data-mode="{{ $mode }}"
         data-scene="{{ $scene }}"
         data-accent="{{ $accent }}"
