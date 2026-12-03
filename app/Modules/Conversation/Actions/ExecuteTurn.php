@@ -217,6 +217,7 @@ class ExecuteTurn
         $definitions = $this->tools->definitions();
         /** @var ToolResult|null $draft */
         $draft = null;
+        $formatRetried = false;
         /** @var list<array<string, mixed>> $offered Buttons from non-terminal tools (present_slide). */
         $offered = [];
 
@@ -247,6 +248,17 @@ class ExecuteTurn
             $meta['usage'] = $this->addUsage($meta['usage'], $result->usage);
 
             if ($result->toolCalls === []) {
+                // The local model sometimes answers in plain text instead of the JSON object. One
+                // reminder, inside the same completion budget, turns most of those into a valid
+                // answer instead of the error fallback.
+                if (! $formatRetried && $this->stats['completion_calls'] < $maxCompletions && $this->isUnformatted($result, $pool)) {
+                    $formatRetried = true;
+                    $messages[] = ['role' => 'assistant', 'content' => $this->visibleText($result->text)];
+                    $messages[] = ['role' => 'user', 'content' => self::FORMAT_REMINDER];
+
+                    continue;
+                }
+
                 return $this->finalAnswer($guest, $turn, $lease, $message, $result, $pool, $initial, $meta, $draft, $offered);
             }
 
@@ -302,6 +314,23 @@ class ExecuteTurn
         }
 
         return $this->toolFailure($turn, 'tool_limit_exceeded', $initial, $draft, $meta);
+    }
+
+    private const FORMAT_REMINDER = '[System notice: your last reply was not the required JSON object. Reply again with ONLY {"text": "...", "source_menu_item_ids": [...], "source_revision_ids": [...]} and nothing else, using only the ids from the evidence and tool results above.]';
+
+    /**
+     * A finished answer that is not the JSON object at all (plain text, wrong keys); a JSON answer
+     * with a bad or missing source is not retried: that is the validator's job to refuse.
+     */
+    private function isUnformatted(ChatCompletionResult $result, EvidencePool $pool): bool
+    {
+        if ($result->finishReason !== 'stop') {
+            return false;
+        }
+
+        $check = $this->validator->validate($result, $pool->menuIds(), $pool->revisionIds(), true);
+
+        return ! $check['ok'] && $check['code'] === AnswerValidator::MALFORMED;
     }
 
     /**

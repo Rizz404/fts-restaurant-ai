@@ -61,6 +61,49 @@ class ToolLoopTest extends TestCase
         $this->assertSame(['search_menu:ok'], ToolInvocation::query()->get()->map(fn ($i) => "{$i->name}:{$i->status}")->all());
     }
 
+    public function test_a_plain_text_answer_gets_one_format_reminder_and_then_counts(): void
+    {
+        $dish = $this->dish('rendang', 68000);
+        $fake = $this->fakeModel([
+            $this->toolCall('search_menu', ['query' => 'rendang']),
+            new ChatCompletionResult('Rendang sapi tersedia.', [], 'stop', [], 'fake'),
+            $this->finalAnswer('Rendang sapi tersedia.', [$dish->id]),
+        ]);
+
+        $response = $this->say($this->startConversation(), 'ada rendang?')->assertOk();
+
+        $this->assertSame('completed', $response->json('data.status'));
+        $this->assertSame('Rendang sapi tersedia.', $response->json('data.message.text'));
+        $this->assertCount(3, $fake->requests);
+        $this->assertStringContainsString('not the required JSON object', collect($fake->requests[2]->messages)->last()['content']);
+    }
+
+    public function test_the_format_reminder_is_sent_only_once(): void
+    {
+        $this->dish('rendang', 68000);
+        $fake = $this->fakeModel([
+            new ChatCompletionResult('plain text', [], 'stop', [], 'fake'),
+            new ChatCompletionResult('still plain text', [], 'stop', [], 'fake'),
+        ]);
+
+        $response = $this->say($this->startConversation(), 'ada rendang?')->assertOk();
+
+        $this->assertSame('failed', $response->json('data.status'));
+        $this->assertSame('ai_bad_response', $response->json('data.error_code'));
+        $this->assertCount(2, $fake->requests);
+    }
+
+    public function test_a_json_answer_with_an_unseen_source_is_not_retried(): void
+    {
+        $this->dish('rendang', 68000);
+        $fake = $this->fakeModel([$this->finalAnswer('Rendang.', [999999])]);
+
+        $response = $this->say($this->startConversation(), 'ada rendang?')->assertOk();
+
+        $this->assertSame('ai_invalid_source', $response->json('data.error_code'));
+        $this->assertCount(1, $fake->requests);
+    }
+
     public function test_a_dish_found_only_by_a_tool_may_be_cited_but_an_unseen_id_may_not(): void
     {
         $dish = $this->dish('rendang', 68000, options: ['names' => ['id' => 'Rendang', 'en' => 'Rendang', 'ja' => 'ルンダン']]);
