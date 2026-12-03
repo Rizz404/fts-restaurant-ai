@@ -104,6 +104,43 @@ class ToolLoopTest extends TestCase
         $this->assertCount(1, $fake->requests);
     }
 
+    public function test_the_answer_to_a_refused_tool_call_is_shown_without_a_source(): void
+    {
+        $fake = $this->fakeModel([
+            $this->toolCall('check_availability', ['date' => '2099-01-01', 'party_size' => 4]),
+            $this->finalAnswer('Reservasi hanya bisa dibuat hingga 30 hari ke depan.'),
+        ]);
+
+        $response = $this->say($this->startConversation('reservation'), 'ada meja 1 Januari 2099?', ['scene' => 'reservation'])->assertOk();
+
+        $this->assertSame('completed', $response->json('data.status'));
+        $this->assertSame('Reservasi hanya bisa dibuat hingga 30 hari ke depan.', $response->json('data.message.text'));
+        $this->assertEmpty($response->json('data.message.sources') ?? []);
+        $this->assertSame('answered_tool_refusal', AiTurn::query()->latest('id')->firstOrFail()->outcome);
+        $this->assertCount(2, $fake->requests);
+    }
+
+    public function test_asking_for_missing_reservation_details_is_shown_without_a_source(): void
+    {
+        $this->fakeModel([$this->finalAnswer('Untuk tanggal berapa dan berapa orang?')]);
+
+        $response = $this->say($this->startConversation('reservation'), 'saya mau reservasi meja', ['scene' => 'reservation'])->assertOk();
+
+        $this->assertSame('completed', $response->json('data.status'));
+        $this->assertSame('Untuk tanggal berapa dan berapa orang?', $response->json('data.message.text'));
+    }
+
+    public function test_an_unsourced_answer_elsewhere_is_still_replaced(): void
+    {
+        $this->dish('rendang', 68000);
+        $this->fakeModel([$this->finalAnswer('Rendang kami paling enak se-Jakarta.')]);
+
+        $response = $this->say($this->startConversation('menu'), 'rendang enak?')->assertOk();
+
+        $this->assertStringNotContainsString('se-Jakarta', $response->json('data.message.text'));
+        $this->assertSame('model_no_source', AiTurn::query()->latest('id')->firstOrFail()->outcome);
+    }
+
     public function test_a_dish_found_only_by_a_tool_may_be_cited_but_an_unseen_id_may_not(): void
     {
         $dish = $this->dish('rendang', 68000, options: ['names' => ['id' => 'Rendang', 'en' => 'Rendang', 'ja' => 'ルンダン']]);
