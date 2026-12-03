@@ -88,7 +88,7 @@ final class PromptComposer
         The guest is on the "{$scene}" slide.{$facts}
 
         Step 1 — decide what the guest needs before writing anything:
-        A. A dish, a recommendation, a price, or what is available: use the dishes below, or call search_menu / get_menu_item (at most twice) when they do not answer it. Never invent dishes, prices, or availability.
+        A. A dish, a recommendation, a price, or what is available: use the dishes below, or call search_menu / get_menu_item (at most twice) when they do not answer it. The dishes below are only the ones matching the guest's words: for the whole menu ("what is on the menu?") call search_menu without a query. Never invent dishes, prices, or availability.
         B. Opening hours, location, policies, or FAQ: use the info sources below, or call search_info.
         C. Free tables or slots on a date: you know nothing about slots, so you MUST call check_availability with a date and party size. Never guess them.
         D. The guest's own requests ("my booking", "status"): you know NOTHING about them, so you MUST call list_my_requests, or get_request_status when the guest gives a reference like RST-20261007-ABCDEFGH.

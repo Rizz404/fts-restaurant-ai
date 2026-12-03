@@ -31,7 +31,7 @@ class SearchMenuTool extends BaseTool
 
     protected function description(): string
     {
-        return 'Search the restaurant menu for dishes (recommendations, ingredients, price, category, diet, allergens to avoid). Only published dishes are returned. The guest\'s saved diet and allergen preferences are always applied.';
+        return 'Search the restaurant menu for dishes (recommendations, ingredients, price, category, diet, allergens to avoid). Only published dishes are returned. The guest\'s saved diet and allergen preferences are always applied. To list the whole menu (e.g. "what is on the menu?"), call it without a query.';
     }
 
     protected function parameters(): array
