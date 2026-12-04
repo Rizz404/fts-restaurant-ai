@@ -118,7 +118,7 @@ class RequestDraftTest extends TestCase
     public function test_order_and_feedback_payload_rules(): void
     {
         $dish = $this->dish('rendang', 68000);
-        $this->dish('es-teler', 28000, options: ['available' => false]);
+        $soldOut = $this->dish('es-teler', 28000, options: ['available' => false]);
         $good = ['fulfilment' => 'pickup', 'requested_time' => '12:00', 'items' => [['menu_item_id' => $dish->id, 'quantity' => 1]], 'notes' => null];
 
         foreach ([
@@ -132,7 +132,7 @@ class RequestDraftTest extends TestCase
         }
 
         // A sold-out dish is refused before the guest even reviews the draft.
-        $this->createDraft('order', array_replace($good, ['items' => [['menu_item_id' => 2, 'quantity' => 1]]]))
+        $this->createDraft('order', array_replace($good, ['items' => [['menu_item_id' => $soldOut->id, 'quantity' => 1]]]))
             ->assertStatus(422)->assertJsonValidationErrors(['payload.items'], 'error.fields');
 
         $this->createDraft('feedback', ['kind' => 'rant'] + $this->feedbackPayload())->assertStatus(422);

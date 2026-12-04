@@ -178,8 +178,8 @@ class PostgresConcurrencyTest extends TestCase
         config(['assistant.guest.daily_turns' => 1]);
 
         $results = $this->race([
-            ['budget', ['session' => $session->id]],
-            ['budget', ['session' => $session->id]],
+            ['budget', ['session' => $session->id, 'daily_turns' => 1]],
+            ['budget', ['session' => $session->id, 'daily_turns' => 1]],
         ]);
 
         $this->assertSame(2, (int) DB::table('assistant_usage')->whereNotNull('guest_session_id')->value('turns'), json_encode($results));
