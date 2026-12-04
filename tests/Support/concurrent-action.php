@@ -74,6 +74,11 @@ try {
             return ['published' => $revision->id];
         })(),
         'budget' => (function () use ($args) {
+            // The worker is its own process: the test's config() override has to travel with the job.
+            if (isset($args['daily_turns'])) {
+                config(['assistant.guest.daily_turns' => (int) $args['daily_turns']]);
+            }
+
             return DB::transaction(fn () => ['over' => AssistantBudget::consume((int) $args['session'])]);
         })(),
         default => throw new InvalidArgumentException("Unknown scenario {$scenario}"),

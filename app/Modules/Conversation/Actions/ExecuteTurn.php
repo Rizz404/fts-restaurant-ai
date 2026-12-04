@@ -217,6 +217,8 @@ class ExecuteTurn
         $definitions = $this->tools->definitions();
         /** @var ToolResult|null $draft */
         $draft = null;
+        $formatRetried = false;
+        $toolRefused = false;
         /** @var list<array<string, mixed>> $offered Buttons from non-terminal tools (present_slide). */
         $offered = [];
 
@@ -247,7 +249,18 @@ class ExecuteTurn
             $meta['usage'] = $this->addUsage($meta['usage'], $result->usage);
 
             if ($result->toolCalls === []) {
-                return $this->finalAnswer($guest, $turn, $lease, $message, $result, $pool, $initial, $meta, $draft, $offered);
+                // The local model sometimes answers in plain text instead of the JSON object. One
+                // reminder, inside the same completion budget, turns most of those into a valid
+                // answer instead of the error fallback.
+                if (! $formatRetried && $this->stats['completion_calls'] < $maxCompletions && $this->isUnformatted($result, $pool)) {
+                    $formatRetried = true;
+                    $messages[] = ['role' => 'assistant', 'content' => $this->visibleText($result->text)];
+                    $messages[] = ['role' => 'user', 'content' => self::FORMAT_REMINDER];
+
+                    continue;
+                }
+
+                return $this->finalAnswer($guest, $turn, $lease, $message, $result, $pool, $initial, $meta, $draft, $offered, $toolRefused);
             }
 
             if ($this->stats['tool_rounds'] >= $maxRounds) {
@@ -272,6 +285,7 @@ class ExecuteTurn
             foreach ($allowed as $call) {
                 $this->stats['tool_invocations']++;
                 $toolResult = $this->executor->run($guest, $call, $context);
+                $toolRefused = $toolRefused || in_array($toolResult->code, [ToolResult::VALIDATION_FAILED, ToolResult::NOT_FOUND, ToolResult::CONFLICT], true);
 
                 if ($toolResult->evidence !== null) {
                     $pool->merge($toolResult->evidence);
@@ -304,18 +318,61 @@ class ExecuteTurn
         return $this->toolFailure($turn, 'tool_limit_exceeded', $initial, $draft, $meta);
     }
 
+    private const FORMAT_REMINDER = '[System notice: your last reply was not the required JSON object. Reply again with ONLY {"text": "...", "source_menu_item_ids": [...], "source_revision_ids": [...]} and nothing else, using only the ids from the evidence and tool results above.]';
+
+    /**
+     * A finished answer that is not the JSON object at all (plain text, wrong keys); a JSON answer
+     * with a bad or missing source is not retried: that is the validator's job to refuse.
+     */
+    private function isUnformatted(ChatCompletionResult $result, EvidencePool $pool): bool
+    {
+        if ($result->finishReason !== 'stop') {
+            return false;
+        }
+
+        $check = $this->validator->validate($result, $pool->menuIds(), $pool->revisionIds(), true);
+
+        return ! $check['ok'] && $check['code'] === AnswerValidator::MALFORMED;
+    }
+
+    /**
+     * The text of a well-formed answer that cites no source (the validator only refused it for that).
+     */
+    private function sourcelessText(ChatCompletionResult $result): ?string
+    {
+        $content = trim((string) preg_replace('/^\s*<think>.*?<\/think>/s', '', (string) $result->text));
+        $data = json_decode($content, true);
+        $text = is_array($data) ? trim((string) ($data['text'] ?? '')) : '';
+
+        return $text === '' ? null : $text;
+    }
+
     /**
      * Validates a final model answer against the evidence of this turn.
      *
      * @param  array<string, mixed>  $meta
      */
-    private function finalAnswer(GuestContext $guest, AiTurn $turn, TurnLease $lease, string $message, ChatCompletionResult $result, EvidencePool $pool, EvidencePool $initial, array $meta, ?ToolResult $draft, array $offered = []): string
+    private function finalAnswer(GuestContext $guest, AiTurn $turn, TurnLease $lease, string $message, ChatCompletionResult $result, EvidencePool $pool, EvidencePool $initial, array $meta, ?ToolResult $draft, array $offered = [], bool $toolRefused = false): string
     {
         $answer = $this->validator->validate($result, $pool->menuIds(), $pool->revisionIds(), ! $this->tools->isEmpty());
 
         if (! $answer['ok']) {
             if ($draft !== null) {
                 return $this->toolFailure($turn, $answer['code'], $initial, $draft, $meta);
+            }
+
+            // A tool refused the request in this turn (a date outside the booking window, an unknown
+            // reference): the answer explains the server's refusal, which is its source. No dish or
+            // article is attached, so nothing unverified is shown as a card.
+            // Likewise on the reservation and order slides, where the prompt tells the model to ASK for a
+            // missing date, time or party size before preparing a draft: that question has no source.
+            $asking = in_array($turn->context_snapshot['scene'] ?? null, [SceneCode::Reservation->value, SceneCode::Order->value], true)
+                && $this->stats['tool_invocations'] === 0;
+
+            if ($answer['code'] === AnswerValidator::NO_SOURCE && ($toolRefused || $asking) && ($text = $this->sourcelessText($result)) !== null) {
+                $this->complete($turn, $lease, $guest, $text, new EvidencePool, TurnCards::helpActions(), $meta);
+
+                return 'answered_tool_refusal';
             }
 
             if ($answer['code'] === AnswerValidator::NO_SOURCE) {
